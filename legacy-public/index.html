@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HaizhuOpsPanel · 企业级可视化远程主机运维平台</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛠</text></svg>">
+  <link rel="stylesheet" href="css/style.css?v=20260702">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.min.css">
+</head>
+<body>
+
+  <!-- ===== 登录页 ===== -->
+  <div id="login-view" class="login-wrap">
+    <div class="login-card">
+      <div class="login-logo">🛠</div>
+      <h1>HaizhuOpsPanel</h1>
+      <p class="login-sub">可视化远程主机运维面板</p>
+      <form id="login-form" autocomplete="off">
+        <div class="field">
+          <label>管理员账号</label>
+          <input type="text" id="login-username" value="admin" autocomplete="username">
+        </div>
+        <div class="field">
+          <label>密码</label>
+          <input type="password" id="login-password" placeholder="默认密码 admin123" autocomplete="current-password">
+        </div>
+        <div id="login-error" class="form-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-block" id="login-btn">登 录</button>
+      </form>
+      <p class="login-tip">首次使用默认密码 <code>admin123</code>，登录后请立即修改</p>
+    </div>
+  </div>
+
+  <!-- ===== 主界面 ===== -->
+  <div id="app-view" class="app hidden">
+    <!-- 移动端顶栏 -->
+    <header class="mobile-bar">
+      <button class="icon-btn" id="btn-menu" aria-label="菜单">☰</button>
+      <span class="mobile-title"><span class="brand-icon">🛠</span> HaizhuOpsPanel</span>
+      <button class="icon-btn mono" id="btn-mobile-console" aria-label="控制台">&gt;_</button>
+    </header>
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <span class="brand-icon">🛠</span>
+        <div>
+          <div class="brand-name">HaizhuOpsPanel</div>
+          <div class="brand-sub">远程运维面板</div>
+        </div>
+      </div>
+
+      <div class="host-picker">
+        <label>当前主机</label>
+        <select id="host-select"></select>
+        <div id="host-status" class="host-status"></div>
+      </div>
+
+      <nav id="nav" class="nav"></nav>
+
+      <div class="sidebar-foot">
+        <button class="btn btn-ghost btn-sm" id="btn-change-pass">🔑 修改密码</button>
+        <button class="btn btn-ghost btn-sm" id="btn-logout">⏻ 退出登录</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div id="banner-default-pass" class="banner hidden">
+        ⚠ 您正在使用默认密码，存在安全风险，请点击左下角「修改密码」立即更换。
+      </div>
+      <div id="content" class="content"></div>
+    </main>
+
+    <!-- 输出控制台抽屉 -->
+    <section id="console" class="console collapsed">
+      <header class="console-head" id="console-head">
+        <span class="console-title">
+          <span id="console-spinner" class="spinner hidden"></span>
+          执行控制台 <span id="console-task" class="console-task"></span>
+        </span>
+        <span class="console-actions">
+          <button class="btn btn-sm btn-danger hidden" id="btn-kill">■ 终止</button>
+          <button class="btn btn-sm btn-ghost" id="btn-clear">清空</button>
+          <button class="btn btn-sm btn-ghost" id="btn-toggle-console">▲</button>
+        </span>
+      </header>
+      <pre id="console-output" class="console-output"></pre>
+    </section>
+  </div>
+
+  <!-- ===== 通用模态框 ===== -->
+  <div id="modal" class="modal-mask hidden">
+    <div class="modal">
+      <header><span id="modal-title"></span><button class="modal-x" id="modal-close">✕</button></header>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast-box" class="toast-box"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.min.js"></script>
+  <script src="js/app.js?v=20260702"></script>
+</body>
+</html>
