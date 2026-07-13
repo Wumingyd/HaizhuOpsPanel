@@ -477,10 +477,19 @@ function renderHosts() {
   const c = $('#content');
   const rows = state.hosts.map((h) => `
     <div class="host-row" data-id="${h.id}">
-      <span class="dot"></span>
-      <div class="host-meta">
-        <div class="name">${esc(h.name)}</div>
-        <div class="addr">${esc(h.username)}@${esc(h.host)}:${h.port} · ${h.authType === 'key' ? '密钥认证' : '密码认证'}</div>
+      <div class="host-card-head">
+        <span class="host-icon">${icon('server')}</span>
+        <div class="host-meta">
+          <div class="name">${esc(h.name)}</div>
+          <div class="addr">${esc(h.username)}@${esc(h.host)}</div>
+        </div>
+        <span class="host-runtime"><i class="dot"></i>待检测</span>
+      </div>
+      <div class="host-specs">
+        <div><span>SSH 端口</span><strong>${h.port}</strong></div>
+        <div><span>认证方式</span><strong>${h.authType === 'key' ? '密钥认证' : '密码认证'}</strong></div>
+        <div><span>资产角色</span><strong>Linux 节点</strong></div>
+        <div><span>连接策略</span><strong>服务端加密</strong></div>
       </div>
       <div class="btns">
         <button class="btn btn-sm" data-act="test">测试连接</button>
@@ -493,12 +502,16 @@ function renderHosts() {
       <div><span class="page-eyebrow">INFRASTRUCTURE</span><h1 class="page-title">主机资产</h1><p class="page-desc">统一维护 SSH 连接、认证方式与资产可用性，凭据在服务端加密保存。</p></div>
       <button class="btn btn-primary" id="btn-add-host">${icon('plus')}添加主机</button>
     </div>
-    <div class="section-summary"><span><b>${state.hosts.length}</b> 台已纳管主机</span><span>认证信息 AES-256-GCM 加密</span><span>操作全程审计留痕</span></div>
+    <div class="section-summary"><span><b>${state.hosts.length}</b> 台已纳管主机</span><span>认证信息 AES-256-GCM 加密</span><span>操作全程审计留痕</span><span>卡片视图</span></div>
     <div class="host-list">${rows || `<div class="empty"><div class="empty-icon">${icon('server')}</div><h2>尚未纳管主机</h2><p>添加第一台 Linux 主机，开始统一监控与运维。</p></div>`}</div>`;
   $('#btn-add-host').addEventListener('click', () => showHostModal(null));
   c.querySelectorAll('.host-row').forEach((row) => {
     const id = row.dataset.id;
-    row.querySelector('[data-act=test]').addEventListener('click', () => testHost(id, row.querySelector('.dot')));
+    row.querySelector('[data-act=test]').addEventListener('click', async () => {
+      const ok = await testHost(id, row.querySelector('.dot'));
+      const runtime = row.querySelector('.host-runtime');
+      runtime.innerHTML = `<i class="dot ${ok ? 'ok' : 'bad'}"></i>${ok ? '运行中' : '连接异常'}`;
+    });
     row.querySelector('[data-act=edit]').addEventListener('click', () => showHostModal(state.hosts.find((h) => h.id === id)));
     row.querySelector('[data-act=del]').addEventListener('click', () => {
       const h = state.hosts.find((x) => x.id === id);
@@ -553,6 +566,10 @@ async function loadSysinfo() {
     const diskPct = parseInt((diskParts[2] || '0').replace('%', ''), 10);
     const dockerCount = parseInt(i.DOCKER || '-1', 10);
     body.innerHTML = `
+      <section class="resource-callout">
+        <div class="resource-copy"><span class="resource-icon">${icon('server')}</span><div><h2>计算资源</h2><p>集中管理服务器、实时容量与标准化运维任务。</p></div></div>
+        <div class="resource-actions"><button class="btn" id="go-managed-hosts">管理主机</button><button class="btn btn-primary" id="go-automation">执行任务</button></div>
+      </section>
       <div class="health-strip"><span><i class="status-dot"></i><b>主机在线</b></span><span>最近更新 ${esc(i.TIME || '刚刚')}</span><span>自动刷新 15s</span></div>
       <div class="dash-grid">
         <div class="stat-card">
@@ -589,6 +606,11 @@ async function loadSysinfo() {
         <tr><td>Docker 容器</td><td>${dockerCount < 0 ? '未安装 Docker' : '运行中 ' + dockerCount + ' 个'}</td></tr>
         <tr><td>系统时间</td><td>${esc(i.TIME || '-')}</td></tr>
       </table></div>`;
+    $('#go-managed-hosts').addEventListener('click', () => switchView('hosts'));
+    $('#go-automation').addEventListener('click', () => {
+      const firstCategory = state.catalog.categories[0];
+      switchView(firstCategory ? firstCategory.id : 'hosts');
+    });
   } catch (err) {
     body.innerHTML = `<div class="empty empty-error"><div class="empty-icon">${icon('alert')}</div><h2>主机信息采集失败</h2><p>${esc(err.message)}</p>
       <button class="btn" id="retry-info">${icon('refresh')}重新采集</button></div>`;
