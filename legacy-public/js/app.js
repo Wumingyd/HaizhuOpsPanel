@@ -24,6 +24,8 @@ const state = {
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const icon = (name, className = 'ui-icon') =>
+  `<svg class="${className}" aria-hidden="true"><use href="#icon-${name}"></use></svg>`;
 
 /* ---------- API ---------- */
 async function api(path, options = {}) {
@@ -80,7 +82,7 @@ $('#login-form').addEventListener('submit', async (e) => {
     box.classList.remove('hidden');
   } finally {
     btn.disabled = false;
-    btn.textContent = '登 录';
+    btn.textContent = '进入运维工作台';
   }
 });
 
@@ -309,8 +311,8 @@ function runRaw(command) {
 
 /* ---------- 导航 ---------- */
 const NAV_ICONS = {
-  dashboard: '📊', hosts: '🖥', appstore: '🛒', maintain: '🧰', network: '🚀', docker: '🐳',
-  firewall: '🛡', system: '⚙️', inspect: '📈', terminal: '⌨️',
+  dashboard: 'dashboard', hosts: 'server', appstore: 'store', maintain: 'tool', network: 'network', docker: 'container',
+  firewall: 'shield', system: 'settings', inspect: 'activity', terminal: 'terminal',
 };
 
 function renderNav() {
@@ -326,7 +328,7 @@ function renderNav() {
   ];
   nav.innerHTML = items.map((it) => it.sep
     ? `<div class="nav-sep">${esc(it.sep)}</div>`
-    : `<div class="nav-item" data-view="${it.id}">${NAV_ICONS[it.id] || '·'} ${esc(it.name)}</div>`
+    : `<button type="button" class="nav-item" data-view="${it.id}"><span class="nav-icon">${icon(NAV_ICONS[it.id] || 'chevron')}</span><span>${esc(it.name)}</span><span class="nav-arrow">${icon('chevron')}</span></button>`
   ).join('');
   nav.querySelectorAll('.nav-item').forEach((el) => {
     el.addEventListener('click', () => { switchView(el.dataset.view); closeSidebar(); });
@@ -487,10 +489,12 @@ function renderHosts() {
       </div>
     </div>`).join('');
   c.innerHTML = `
-    <div class="page-title">主机管理</div>
-    <div class="page-desc">添加远程主机的 SSH 连接信息，凭据将在服务端加密存储。建议使用 root 用户以获得完整运维能力。</div>
-    <div style="margin-bottom:16px"><button class="btn btn-primary" id="btn-add-host">＋ 添加主机</button></div>
-    <div class="host-list">${rows || '<div class="empty"><div class="big">🖥</div>还没有主机，点击上方「添加主机」开始</div>'}</div>`;
+    <div class="page-head">
+      <div><span class="page-eyebrow">INFRASTRUCTURE</span><h1 class="page-title">主机资产</h1><p class="page-desc">统一维护 SSH 连接、认证方式与资产可用性，凭据在服务端加密保存。</p></div>
+      <button class="btn btn-primary" id="btn-add-host">${icon('plus')}添加主机</button>
+    </div>
+    <div class="section-summary"><span><b>${state.hosts.length}</b> 台已纳管主机</span><span>认证信息 AES-256-GCM 加密</span><span>操作全程审计留痕</span></div>
+    <div class="host-list">${rows || `<div class="empty"><div class="empty-icon">${icon('server')}</div><h2>尚未纳管主机</h2><p>添加第一台 Linux 主机，开始统一监控与运维。</p></div>`}</div>`;
   $('#btn-add-host').addEventListener('click', () => showHostModal(null));
   c.querySelectorAll('.host-row').forEach((row) => {
     const id = row.dataset.id;
@@ -516,17 +520,18 @@ async function renderDashboard() {
   const c = $('#content');
   if (!state.currentHost) {
     c.innerHTML = `
-      <div class="page-title">系统概览</div>
-      <div class="page-desc">远程主机实时状态仪表盘</div>
-      <div class="empty"><div class="big">🖥</div>还没有主机连接，请先到「主机管理」添加一台服务器<br><br>
-      <button class="btn btn-primary" id="go-hosts">前往添加主机</button></div>`;
+      <div class="page-head"><div><span class="page-eyebrow">COMMAND CENTER</span><h1 class="page-title">系统概览</h1><p class="page-desc">远程主机健康、容量与运行状态的统一视图。</p></div></div>
+      <div class="empty"><div class="empty-icon">${icon('server')}</div><h2>还没有主机连接</h2><p>请先纳管一台服务器，再查看实时运行指标。</p>
+      <button class="btn btn-primary" id="go-hosts">${icon('plus')}添加第一台主机</button></div>`;
     $('#go-hosts').addEventListener('click', () => switchView('hosts'));
     return;
   }
   c.innerHTML = `
-    <div class="page-title">系统概览</div>
-    <div class="page-desc">远程主机实时状态 · 每 15 秒自动刷新 <button class="btn btn-sm" id="btn-refresh-info">↻ 立即刷新</button></div>
-    <div id="dash-body"><div class="empty"><span class="spinner"></span> 正在采集主机信息...</div></div>`;
+    <div class="page-head">
+      <div><span class="page-eyebrow">COMMAND CENTER</span><h1 class="page-title">系统概览</h1><p class="page-desc">${esc(currentHostName())} · 每 15 秒自动采集运行指标</p></div>
+      <button class="btn" id="btn-refresh-info">${icon('refresh')}立即刷新</button>
+    </div>
+    <div id="dash-body"><div class="dashboard-skeleton" aria-label="正在采集主机信息"><span></span><span></span><span></span><span></span></div></div>`;
   $('#btn-refresh-info').addEventListener('click', loadSysinfo);
   await loadSysinfo();
   state.sysinfoTimer = setInterval(loadSysinfo, 15000);
@@ -548,30 +553,32 @@ async function loadSysinfo() {
     const diskPct = parseInt((diskParts[2] || '0').replace('%', ''), 10);
     const dockerCount = parseInt(i.DOCKER || '-1', 10);
     body.innerHTML = `
+      <div class="health-strip"><span><i class="status-dot"></i><b>主机在线</b></span><span>最近更新 ${esc(i.TIME || '刚刚')}</span><span>自动刷新 15s</span></div>
       <div class="dash-grid">
         <div class="stat-card">
-          <div class="stat-label"><span>CPU 使用率</span><span>${i.CPU_CORES || '?'} 核</span></div>
+          <div class="stat-label"><span>CPU 使用率</span><span class="metric-meta">${i.CPU_CORES || '?'} 核</span></div>
           <div class="stat-value">${cpuPct}%</div>
           <div class="${meterClass(cpuPct)}"><i style="width:${Math.min(cpuPct, 100)}%"></i></div>
         </div>
         <div class="stat-card">
-          <div class="stat-label"><span>内存</span><span>${memUsed} / ${memTotal} MB</span></div>
+          <div class="stat-label"><span>内存使用率</span><span class="metric-meta">${memUsed} / ${memTotal} MB</span></div>
           <div class="stat-value">${memPct}%</div>
           <div class="${meterClass(memPct)}"><i style="width:${Math.min(memPct, 100)}%"></i></div>
         </div>
         <div class="stat-card">
-          <div class="stat-label"><span>磁盘 (/)</span><span>${(diskParts[0] / 1024).toFixed(1)} / ${(diskParts[1] / 1024).toFixed(1)} GB</span></div>
+          <div class="stat-label"><span>系统盘使用率</span><span class="metric-meta">${(diskParts[0] / 1024).toFixed(1)} / ${(diskParts[1] / 1024).toFixed(1)} GB</span></div>
           <div class="stat-value">${diskPct}%</div>
           <div class="${meterClass(diskPct)}"><i style="width:${Math.min(diskPct, 100)}%"></i></div>
         </div>
         <div class="stat-card">
-          <div class="stat-label"><span>系统负载 (1/5/15分钟)</span></div>
+          <div class="stat-label"><span>系统负载</span><span class="metric-meta">1 / 5 / 15 分钟</span></div>
           <div class="stat-value sm" style="font-size:17px">${esc(i.LOAD || '-')}</div>
           <div class="stat-label" style="margin-top:10px"><span>运行时间</span></div>
           <div class="stat-value sm">${esc(i.UPTIME || '-')}</div>
         </div>
       </div>
-      <table class="info-table">
+      <div class="panel-heading"><div><h2>资产与系统信息</h2><p>当前节点的基础设施指纹与运行环境</p></div><span class="panel-badge">LIVE</span></div>
+      <div class="table-wrap"><table class="info-table">
         <tr><td>主机名</td><td>${esc(i.HOSTNAME || '-')}</td></tr>
         <tr><td>操作系统</td><td>${esc(i.OS || '-')} (${esc(i.ARCH || '-')})</td></tr>
         <tr><td>内核版本</td><td>${esc(i.KERNEL || '-')}</td></tr>
@@ -581,10 +588,10 @@ async function loadSysinfo() {
         <tr><td>虚拟内存 Swap</td><td>${swapUsed} / ${swapTotal} MB</td></tr>
         <tr><td>Docker 容器</td><td>${dockerCount < 0 ? '未安装 Docker' : '运行中 ' + dockerCount + ' 个'}</td></tr>
         <tr><td>系统时间</td><td>${esc(i.TIME || '-')}</td></tr>
-      </table>`;
+      </table></div>`;
   } catch (err) {
-    body.innerHTML = `<div class="empty"><div class="big">⚠️</div>无法连接主机: ${esc(err.message)}<br><br>
-      <button class="btn" id="retry-info">重试</button></div>`;
+    body.innerHTML = `<div class="empty empty-error"><div class="empty-icon">${icon('alert')}</div><h2>主机信息采集失败</h2><p>${esc(err.message)}</p>
+      <button class="btn" id="retry-info">${icon('refresh')}重新采集</button></div>`;
     const r = $('#retry-info');
     if (r) r.addEventListener('click', loadSysinfo);
   }
@@ -596,8 +603,7 @@ function renderCategory(catId) {
   const cat = state.catalog.categories.find((x) => x.id === catId);
   const opsList = state.catalog.ops.filter((o) => o.category === catId);
   c.innerHTML = `
-    <div class="page-title">${NAV_ICONS[catId] || ''} ${esc(cat ? cat.name : catId)}</div>
-    <div class="page-desc">点击按钮即可在当前主机一键执行，输出实时显示在底部控制台。红色标记为高危操作，执行前需二次确认。</div>
+    <div class="page-head"><div><span class="page-eyebrow">AUTOMATION CATALOG</span><h1 class="page-title title-with-icon">${icon(NAV_ICONS[catId] || 'tool')} ${esc(cat ? cat.name : catId)}</h1><p class="page-desc">在当前主机执行标准化运维任务；高风险操作需要二次确认，过程输出实时写入控制台。</p></div><span class="page-counter">${opsList.length} 个任务</span></div>
     <div class="grid">${opsList.map(opCardHTML).join('')}</div>`;
   c.querySelectorAll('.op-card').forEach((card) => {
     const opId = card.dataset.op;
@@ -643,7 +649,7 @@ function opCardHTML(op) {
       </div>
       <div class="op-desc">${esc(op.desc)}</div>
       ${paramsHTML ? `<div class="op-params">${paramsHTML}</div>` : ''}
-      <button class="btn ${op.danger ? 'btn-danger' : 'btn-primary'} op-run">▶ 执行</button>
+      <button class="btn ${op.danger ? 'btn-danger' : 'btn-primary'} op-run">${icon('play')}执行任务</button>
     </div>`;
 }
 
@@ -665,22 +671,17 @@ async function renderAppStore() {
   }
   if (!state.currentHost) {
     c.innerHTML = `
-      <div class="page-title">🛒 应用商店</div>
-      <div class="page-desc">一键在远程主机部署常用应用</div>
-      <div class="empty"><div class="big">🖥</div>请先到「主机管理」添加并选择一台主机<br><br>
-      <button class="btn btn-primary" id="go-hosts2">前往添加主机</button></div>`;
+      <div class="page-head"><div><span class="page-eyebrow">APPLICATION PLATFORM</span><h1 class="page-title title-with-icon">${icon('store')}应用市场</h1><p class="page-desc">面向自托管与 AI 工作负载的一键部署目录。</p></div></div>
+      <div class="empty"><div class="empty-icon">${icon('server')}</div><h2>需要先选择部署目标</h2><p>纳管并选择一台主机后，即可开始部署应用。</p>
+      <button class="btn btn-primary" id="go-hosts2">${icon('plus')}添加主机</button></div>`;
     $('#go-hosts2').addEventListener('click', () => switchView('hosts'));
     return;
   }
   c.innerHTML = `
-    <div class="page-title">🛒 应用商店 <span class="app-count">${state.appCatalog.apps.length} 款应用</span></div>
-    <div class="page-desc">
-      一键在当前主机 <b>${esc(currentHostName())}</b> 部署应用（源自 kejilion.sh 应用市场）。Docker / Compose 应用自动装依赖并后台运行；
-      带「向导」标记的应用会在终端启动交互式安装脚本。
-      <button class="btn btn-sm" id="btn-refresh-apps" style="margin-left:8px">↻ 刷新安装状态</button>
-    </div>
+    <div class="page-head"><div><span class="page-eyebrow">APPLICATION PLATFORM</span><h1 class="page-title title-with-icon">${icon('store')}应用市场</h1><p class="page-desc">在 ${esc(currentHostName())} 部署经过整理的自托管服务与 AI 应用。</p></div><button class="btn" id="btn-refresh-apps">${icon('refresh')}刷新状态</button></div>
+    <div class="section-summary"><span><b>${state.appCatalog.apps.length}</b> 款应用</span><span>Docker / Compose 自动编排</span><span>交互式部署向导</span></div>
     <div class="app-toolbar">
-      <input id="app-search" placeholder="🔍 搜索应用名称或功能，例如 面板 / 监控 / gitea">
+      <div class="search-field">${icon('search')}<input id="app-search" aria-label="搜索应用" placeholder="搜索名称或功能，例如：面板、监控、Gitea"></div>
       <div class="app-cat-chips" id="app-cat-chips">
         <span class="chip active" data-cat="">全部</span>
         ${state.appCatalog.categories.map((cat) => {
@@ -716,7 +717,7 @@ function renderAppSections(keyword, catId) {
     return `<div class="app-sec-title">${esc(cat.name)} <span class="app-sec-count">${list.length}</span></div>
       <div class="grid">${list.map(appCardHTML).join('')}</div>`;
   }).join('');
-  $('#appstore-body').innerHTML = sections || '<div class="empty"><div class="big">🔍</div>没有匹配的应用</div>';
+  $('#appstore-body').innerHTML = sections || `<div class="empty"><div class="empty-icon">${icon('search')}</div><h2>没有匹配的应用</h2><p>尝试更换关键词或清除分类筛选。</p></div>`;
   bindAppCards();
   refreshAppBadges();
 }
@@ -890,12 +891,11 @@ function showAppForm(app) {
 function renderTerminal() {
   const c = $('#content');
   c.innerHTML = `
-    <div class="page-title">⌨️ 终端 / 自定义命令</div>
-    <div class="page-desc">交互式 SSH 终端，等同于直接登录服务器；也可在下方输入单条命令快速执行（输出在底部控制台）。</div>
+    <div class="page-head"><div><span class="page-eyebrow">SECURE SHELL</span><h1 class="page-title title-with-icon">${icon('terminal')}终端与命令</h1><p class="page-desc">建立交互式 SSH 会话，或执行单条命令并在审计控制台中查看输出。</p></div><span class="page-counter">加密通道</span></div>
     <div class="term-bar">
-      <input id="raw-cmd" placeholder="输入单条 shell 命令，回车执行，例如: df -h">
-      <button class="btn btn-primary" id="btn-run-raw">执行</button>
-      <button class="btn" id="btn-term-reconnect">↻ 重新连接终端</button>
+      <input id="raw-cmd" aria-label="Shell 命令" placeholder="输入 Shell 命令，例如：df -h">
+      <button class="btn btn-primary" id="btn-run-raw">${icon('play')}执行命令</button>
+      <button class="btn" id="btn-term-reconnect">${icon('refresh')}重新连接</button>
     </div>
     <div class="term-wrap"><div id="terminal"></div></div>`;
   const rawInput = $('#raw-cmd');
@@ -920,7 +920,7 @@ function openTerminal() {
     fontFamily: 'JetBrains Mono, Consolas, monospace',
     fontSize: 13,
     cursorBlink: true,
-    theme: { background: '#0a0e1a', foreground: '#e6ecff', cursor: '#4f7cff' },
+    theme: { background: '#050b14', foreground: '#dbe7f3', cursor: '#34d399', selectionBackground: '#1f6f5f80' },
   });
   const fit = new (window.FitAddon.FitAddon)();
   term.loadAddon(fit);
@@ -940,20 +940,31 @@ function openTerminal() {
 }
 
 /* ---------- 模态框 ---------- */
+let modalReturnFocus = null;
 function showModal(title, bodyHTML) {
+  modalReturnFocus = document.activeElement;
   $('#modal-title').textContent = title;
   $('#modal-body').innerHTML = bodyHTML;
   $('#modal').classList.remove('hidden');
+  requestAnimationFrame(() => {
+    const first = $('#modal').querySelector('input, select, textarea, button');
+    if (first) first.focus();
+  });
 }
 function hideModal() {
   $('#modal').classList.add('hidden');
   $('#modal-body').innerHTML = '';
+  if (modalReturnFocus && typeof modalReturnFocus.focus === 'function') modalReturnFocus.focus();
+  modalReturnFocus = null;
 }
 $('#modal-close').addEventListener('click', hideModal);
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') hideModal(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('#modal').classList.contains('hidden')) hideModal();
+});
 
 function confirmDanger(html, onConfirm) {
-  showModal('⚠ 高危操作确认', `
+  showModal('高风险操作确认', `
     <div class="confirm-danger">${html}</div>
     <div class="modal-actions">
       <button class="btn" id="cf-cancel">取消</button>

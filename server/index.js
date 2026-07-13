@@ -165,7 +165,11 @@ server.on('upgrade', (req, socket, head) => {
   wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
 });
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  // The HTTP upgrade request is only available when the connection event
+  // explicitly receives it. Capture the address once so task handlers never
+  // depend on an out-of-scope `req` reference.
+  const clientIp = req?.socket?.remoteAddress || 'unknown';
   const execs = new Map(); // execId -> stream
   let shellStream = null;
 
@@ -188,7 +192,7 @@ wss.on('connection', (ws) => {
         } catch (e) {
           return send({ type: 'error', execId: msg.execId, error: e.message });
         }
-        audit.write('operation.execute', { ip: req.socket.remoteAddress, target: msg.hostId, meta: { opId: msg.opId, danger: !!op.danger } });
+        audit.write('operation.execute', { ip: clientIp, target: msg.hostId, meta: { opId: msg.opId, danger: !!op.danger } });
         const stream = await ssh.exec(msg.hostId, command, {
           onData: (d) => send({ type: 'data', execId: msg.execId, data: d.toString('utf8') }),
           onClose: (code) => {
