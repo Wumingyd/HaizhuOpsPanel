@@ -124,6 +124,7 @@ const enterpriseModules = [
 ];
 
 const aiProjects = [
+  { name: "grokcli2api", vendor: "Futureppo", desc: "Grok CLI OAuth 转 OpenAI / Anthropic 兼容 API，官方一键脚本部署 GHCR 镜像。", tag: "Grok Gateway", hot: "One-click" },
   { name: "DeerFlow 2.0", vendor: "ByteDance", desc: "具备沙箱、记忆、子 Agent 与 Skills 的 SuperAgent。", tag: "SuperAgent", hot: "Trending" },
   { name: "Wegent", vendor: "wecode-ai", desc: "定义、组织并运行智能 Agent 团队的 AI 原生操作系统。", tag: "Agent OS", hot: "New" },
   { name: "InsForge", vendor: "InsForge", desc: "为 Agentic Coding 提供数据库、认证、存储和 AI Gateway。", tag: "Backend", hot: "New" },

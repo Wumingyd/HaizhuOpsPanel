@@ -273,6 +273,85 @@ fi
 rm -rf /home/docker/haizhugrok
 echo "===== HaizhuGrok 已卸载（含数据库、缓存和持久化数据）====="`,
   },
+  {
+    id: 'grokcli2api', name: 'grokcli2api 一键部署', category: 'ai', kind: 'form', interactive: false,
+    port: 8088, statusKey: 'DIR:grokcli2api-go', canUninstall: true,
+    desc: 'Futureppo/grokcli2api-go：把 Grok CLI OAuth 上游转为 OpenAI Chat/Responses 与 Anthropic Messages 兼容 API；官方一键部署脚本拉 GHCR 镜像，自动生成 API Key / Admin Key，默认端口 8088。',
+    params: [
+      {
+        key: 'port', label: '服务端口', type: 'text', required: true, defaultValue: '8088',
+        placeholder: '1-65535，默认 8088',
+      },
+      {
+        key: 'enableAdminApi', label: '启用管理员 API', type: 'select', required: true, defaultValue: '1',
+        options: [
+          { value: '1', label: '开启（推荐，便于远程上传 OAuth JSON）' },
+          { value: '0', label: '关闭（仅本地 auths/ 凭证）' },
+        ],
+      },
+      {
+        key: 'installDir', label: '安装目录', type: 'text', required: true, defaultValue: '/home/docker/grokcli2api-go',
+        placeholder: '/home/docker/grokcli2api-go',
+      },
+    ],
+    build: (p) => {
+      const portRaw = String(p.port || '8088').trim();
+      if (!/^\d+$/.test(portRaw)) throw new Error('服务端口必须是整数');
+      const port = parseInt(portRaw, 10);
+      if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('服务端口无效（1-65535）');
+
+      const enableAdminApi = String(p.enableAdminApi || '1');
+      if (!['0', '1'].includes(enableAdminApi)) throw new Error('管理员 API 开关无效');
+
+      const installDir = String(p.installDir || '/home/docker/grokcli2api-go').trim();
+      if (!installDir || installDir.includes('..') || /[\s"'`$\\]/.test(installDir) || !installDir.startsWith('/')) {
+        throw new Error('安装目录必须是绝对路径，且不能包含空格或特殊字符');
+      }
+      if (installDir.length > 180) throw new Error('安装目录路径过长');
+
+      return ENSURE_COMPOSE + `set -eu
+INSTALL_DIR=${shellQuote(installDir)}
+export INSTALL_DIR
+export GROK2API_PORT=${port}
+export ENABLE_ADMIN_API=${enableAdminApi}
+export DEPLOY_REF=main
+export REPOSITORY=Futureppo/grokcli2api-go
+mkdir -p "$(dirname "$INSTALL_DIR")"
+echo ">>> 使用官方一键脚本部署 grokcli2api-go ..."
+echo ">>> 安装目录: $INSTALL_DIR"
+echo ">>> 服务端口: $GROK2API_PORT"
+echo ">>> 管理员 API: $ENABLE_ADMIN_API"
+bash <(curl -fsSL https://raw.githubusercontent.com/Futureppo/grokcli2api-go/main/scripts/deploy.sh)
+echo
+echo "===== grokcli2api 部署完成 ====="
+echo ">>> API 地址: http://<主机IP>:$GROK2API_PORT"
+echo ">>> OpenAI 兼容: http://<主机IP>:$GROK2API_PORT/v1"
+echo ">>> 配置文件: $INSTALL_DIR/.env （含自动生成的 GROK_API_KEYS / GROK_ADMIN_KEY）"
+echo ">>> 凭证目录: $INSTALL_DIR/auths/"
+if [ "$ENABLE_ADMIN_API" = "1" ]; then
+  echo ">>> 可用管理员 API 上传 OAuth JSON："
+  echo "    curl http://127.0.0.1:$GROK2API_PORT/v1/admin/credentials -H \\"X-Admin-Key: <管理员Key>\\" -F \\"file=@/path/to/account.json\\""
+fi
+echo ">>> 状态: cd $INSTALL_DIR && docker compose ps"
+echo ">>> 日志: cd $INSTALL_DIR && docker compose logs -f"`;
+    },
+    _uninstall: () => `set -eu
+BASE=/home/docker/grokcli2api-go
+if [ -d "$BASE" ]; then
+  cd "$BASE"
+  docker compose down --rmi all 2>/dev/null || docker-compose down --rmi all 2>/dev/null || true
+fi
+# 兼容默认官方安装路径 ~/grokcli2api-go
+for d in "$BASE" "$HOME/grokcli2api-go"; do
+  if [ -d "$d" ]; then
+    cd "$d" 2>/dev/null || true
+    docker compose down --rmi all 2>/dev/null || true
+  fi
+done
+rm -rf /home/docker/grokcli2api-go
+echo "===== grokcli2api 已卸载（默认安装目录 /home/docker/grokcli2api-go）====="
+echo ">>> 若自定义了安装目录，请手动 docker compose down 并删除该目录"`,
+  },
   // ---- 更多 AI API / 2api 项目（用户新增需求）----
   {
     id: 'deepseek-free-api', name: 'DeepSeek Free API', category: 'ai', kind: 'docker', interactive: false,

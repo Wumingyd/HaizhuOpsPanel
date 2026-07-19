@@ -748,7 +748,7 @@ function appCardHTML(a) {
   const badges = [];
   if (a.kind === 'docker') badges.push('<span class="tag tag-docker">Docker</span>');
   if (a.kind === 'compose') badges.push('<span class="tag tag-compose">Compose</span>');
-  if (a.id === 'haizhugrok') badges.push('<span class="tag tag-compose">Compose Stack</span>');
+  if (a.id === 'haizhugrok' || a.id === 'grokcli2api') badges.push('<span class="tag tag-compose">Compose Stack</span>');
   if (a.interactive) badges.push('<span class="tag tag-wizard">向导</span>');
   if (a.danger) badges.push('<span class="tag tag-danger">高危</span>');
   return `
@@ -763,7 +763,7 @@ function appCardHTML(a) {
         <span class="app-btns">
           ${a.port ? `<button class="btn btn-sm app-visit hidden" data-act="visit">🔗 访问 :${a.port}</button>` : ''}
           ${a.canUninstall ? `<button class="btn btn-sm btn-danger app-uninstall hidden" data-act="uninstall">卸载</button>` : ''}
-          <button class="btn btn-sm ${a.danger ? 'btn-danger' : 'btn-primary'} app-install" data-act="install">${a.id === 'haizhugrok' ? '一键部署' : (a.kind === 'form' ? '配置并执行' : '安装')}</button>
+          <button class="btn btn-sm ${a.danger ? 'btn-danger' : 'btn-primary'} app-install" data-act="install">${(a.id === 'haizhugrok' || a.id === 'grokcli2api') ? '一键部署' : (a.kind === 'form' ? '配置并执行' : '安装')}</button>
         </span>
       </div>
     </div>`;
@@ -815,7 +815,7 @@ function refreshAppBadges() {
       statusEl.innerHTML = app.statusKey ? '<span class="dot"></span> 未安装' : '';
       if (visitBtn) visitBtn.classList.add('hidden');
       if (uninstBtn) uninstBtn.classList.add('hidden');
-      if (instBtn) instBtn.textContent = app.id === 'haizhugrok' ? '一键部署' : (app.kind === 'form' ? '配置并执行' : '安装');
+      if (instBtn) instBtn.textContent = (app.id === 'haizhugrok' || app.id === 'grokcli2api') ? '一键部署' : (app.kind === 'form' ? '配置并执行' : '安装');
     }
   });
 }
@@ -863,9 +863,12 @@ function installApp(app) {
 }
 
 function uninstallApp(app) {
-  if (app.id === 'haizhugrok') {
+  if (app.id === 'haizhugrok' || app.id === 'grokcli2api') {
+    const dangerNote = app.id === 'haizhugrok'
+      ? '将同时删除 PostgreSQL、Redis 与 <code>/home/docker/haizhugrok</code> 中的全部持久化数据。'
+      : '将停止容器并删除 <code>/home/docker/grokcli2api-go</code> 安装目录（含 .env 与 auths 凭证）。';
     confirmDanger(
-      `确认从主机 <b>${esc(currentHostName())}</b> 卸载 <b>${esc(app.name)}</b> 吗？<br><b>将同时删除 PostgreSQL、Redis 与 <code>/home/docker/haizhugrok</code> 中的全部持久化数据。</b>`,
+      `确认从主机 <b>${esc(currentHostName())}</b> 卸载 <b>${esc(app.name)}</b> 吗？<br><b>${dangerNote}</b>`,
       async () => {
         try {
           const cmd = await fetchAppCommand(app.id, 'uninstall');
