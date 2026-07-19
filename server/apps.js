@@ -70,6 +70,11 @@ function dockerRunUninstall(name, container) {
 }
 
 /** 构建 docker/compose 应用的安装命令 */
+/** Quote a validated value for a POSIX shell assignment. */
+function shellQuote(value) {
+  return "'" + String(value).replace(/'/g, "'\\''") + "'";
+}
+
 function marketInstall(app) {
   const head = app.kind === 'compose' ? ENSURE_COMPOSE : ENSURE_DOCKER;
   return head +
@@ -146,6 +151,127 @@ const CURATED = [
       'git clone https://github.com/chenyme/grok2api.git && cd grok2api && cp .env.example .env && docker compose up -d',
       8000),
     _uninstall: () => cloneComposeUninstall('Grok2API', 'grok2api'),
+  },
+  {
+    id: 'haizhugrok', name: 'HaizhuGrok API 网关', category: 'ai', kind: 'form', interactive: false,
+    port: 3000, statusKey: 'DIR:haizhugrok', canUninstall: true,
+    desc: 'HaizhuGrok 企业级 Grok API 网关，将 Grok OIDC 转换为 OpenAI / Anthropic 兼容接口；一键部署应用、PostgreSQL 与 Redis，管理入口 /admin。',
+    params: [
+      {
+        key: 'adminPassword', label: '管理后台密码', type: 'password', required: true,
+        placeholder: '8-128 位，支持字母、数字和 ._@!#%+=-',
+      },
+      {
+        key: 'workers', label: 'API Worker 数量', type: 'select', required: true, defaultValue: '2',
+        options: [
+          { value: '2', label: '2（推荐，2-4 核）' },
+          { value: '4', label: '4（4-8 核）' },
+          { value: '6', label: '6（8-12 核）' },
+          { value: '8', label: '8（12 核以上）' },
+        ],
+      },
+    ],
+    build: (p) => {
+      const adminPassword = String(p.adminPassword || '');
+      if (adminPassword.length < 8 || adminPassword.length > 128) {
+        throw new Error('管理密码长度必须为 8-128 位');
+      }
+      if (!/^[A-Za-z0-9._@!#%+=-]+$/.test(adminPassword)) {
+        throw new Error('管理密码仅支持字母、数字和 ._@!#%+=-');
+      }
+      const workers = String(p.workers || '2');
+      if (!['2', '4', '6', '8'].includes(workers)) throw new Error('Worker 数量无效');
+
+      return ENSURE_COMPOSE + `set -eu
+BASE=/home/docker/haizhugrok
+mkdir -p "$BASE/data" "$BASE/turnstile_logs"
+cd "$BASE"
+DB_PASSWORD=""
+if [ -f .env ]; then
+  DB_PASSWORD="$(sed -n 's/^POSTGRES_PASSWORD=//p' .env | head -n 1)"
+fi
+if [ -z "$DB_PASSWORD" ]; then
+  DB_PASSWORD="$(openssl rand -hex 18 2>/dev/null || dd if=/dev/urandom bs=18 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+fi
+ADMIN_PASSWORD=${shellQuote(adminPassword)}
+printf 'GROK2API_ADMIN_PASSWORD=%s\nPOSTGRES_PASSWORD=%s\nGROK2API_WORKERS=%s\n' "$ADMIN_PASSWORD" "$DB_PASSWORD" '${workers}' > .env
+chmod 600 .env
+cat > compose.yaml <<'HAIZHUGROK_COMPOSE'
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: grok2api
+      POSTGRES_USER: grok2api
+      POSTGRES_PASSWORD: \${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U grok2api -d grok2api"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  haizhugrok:
+    image: ghcr.io/liuhaizhu996/haizhugrok:2.0.1
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    shm_size: 1gb
+    security_opt:
+      - seccomp:unconfined
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      GROK2API_ADMIN_PASSWORD: \${GROK2API_ADMIN_PASSWORD}
+      GROK2API_STORE_BACKEND: hybrid
+      GROK2API_REQUIRE_SHARED_STORES: "1"
+      GROK2API_REDIS_URL: redis://redis:6379/0
+      GROK2API_DATABASE_URL: postgresql://grok2api:\${POSTGRES_PASSWORD}@postgres:5432/grok2api
+      GROK2API_WORKERS: \${GROK2API_WORKERS}
+      GROK2API_CAPTCHA_PROVIDER: local
+      GROK2API_INLINE_SOLVER: "1"
+      TURNSTILE_THREAD: "4"
+      TURNSTILE_LAZY: "1"
+    volumes:
+      - ./data:/app/data
+      - ./turnstile_logs:/app/turnstile_logs
+
+volumes:
+  redis_data:
+  postgres_data:
+HAIZHUGROK_COMPOSE
+docker compose -p haizhugrok pull
+docker compose -p haizhugrok up -d
+echo
+echo "===== HaizhuGrok 部署完成 ====="
+echo ">>> 管理后台: http://<主机IP>:3000/admin"
+echo ">>> API 地址: http://<主机IP>:3000/v1"
+echo ">>> 数据目录: $BASE"
+echo ">>> PostgreSQL / Redis 仅在容器内部网络开放"`;
+    },
+    _uninstall: () => `if [ -d /home/docker/haizhugrok ]; then
+  cd /home/docker/haizhugrok
+  docker compose -p haizhugrok down --rmi all -v 2>/dev/null || true
+fi
+rm -rf /home/docker/haizhugrok
+echo "===== HaizhuGrok 已卸载（含数据库、缓存和持久化数据）====="`,
   },
   // ---- 更多 AI API / 2api 项目（用户新增需求）----
   {

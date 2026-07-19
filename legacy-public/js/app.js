@@ -748,6 +748,7 @@ function appCardHTML(a) {
   const badges = [];
   if (a.kind === 'docker') badges.push('<span class="tag tag-docker">Docker</span>');
   if (a.kind === 'compose') badges.push('<span class="tag tag-compose">Compose</span>');
+  if (a.id === 'haizhugrok') badges.push('<span class="tag tag-compose">Compose Stack</span>');
   if (a.interactive) badges.push('<span class="tag tag-wizard">向导</span>');
   if (a.danger) badges.push('<span class="tag tag-danger">高危</span>');
   return `
@@ -762,7 +763,7 @@ function appCardHTML(a) {
         <span class="app-btns">
           ${a.port ? `<button class="btn btn-sm app-visit hidden" data-act="visit">🔗 访问 :${a.port}</button>` : ''}
           ${a.canUninstall ? `<button class="btn btn-sm btn-danger app-uninstall hidden" data-act="uninstall">卸载</button>` : ''}
-          <button class="btn btn-sm ${a.danger ? 'btn-danger' : 'btn-primary'} app-install" data-act="install">${a.kind === 'form' ? '配置并执行' : '安装'}</button>
+          <button class="btn btn-sm ${a.danger ? 'btn-danger' : 'btn-primary'} app-install" data-act="install">${a.id === 'haizhugrok' ? '一键部署' : (a.kind === 'form' ? '配置并执行' : '安装')}</button>
         </span>
       </div>
     </div>`;
@@ -814,7 +815,7 @@ function refreshAppBadges() {
       statusEl.innerHTML = app.statusKey ? '<span class="dot"></span> 未安装' : '';
       if (visitBtn) visitBtn.classList.add('hidden');
       if (uninstBtn) uninstBtn.classList.add('hidden');
-      if (instBtn) instBtn.textContent = app.kind === 'form' ? '配置并执行' : '安装';
+      if (instBtn) instBtn.textContent = app.id === 'haizhugrok' ? '一键部署' : (app.kind === 'form' ? '配置并执行' : '安装');
     }
   });
 }
@@ -862,6 +863,18 @@ function installApp(app) {
 }
 
 function uninstallApp(app) {
+  if (app.id === 'haizhugrok') {
+    confirmDanger(
+      `确认从主机 <b>${esc(currentHostName())}</b> 卸载 <b>${esc(app.name)}</b> 吗？<br><b>将同时删除 PostgreSQL、Redis 与 <code>/home/docker/haizhugrok</code> 中的全部持久化数据。</b>`,
+      async () => {
+        try {
+          const cmd = await fetchAppCommand(app.id, 'uninstall');
+          runAppCommand({ ...app, interactive: false }, cmd);
+        } catch (e) { toast(e.message, 'err'); }
+      }
+    );
+    return;
+  }
   confirmDanger(
     `确认从主机 <b>${esc(currentHostName())}</b> 卸载 <b>${esc(app.name)}</b> 吗？${app.kind === 'docker' ? '<br>将删除容器及其 <code>/home/docker/' + esc(app.id) + '</code> 数据目录。' : ''}`,
     async () => {
@@ -878,10 +891,10 @@ function showAppForm(app) {
   const fields = (app.params || []).map((p) => {
     if (p.type === 'select') {
       return `<div class="field"><label>${esc(p.label)}${p.required ? ' *' : ''}</label>
-        <select data-ap="${p.key}">${p.options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</select></div>`;
+        <select data-ap="${p.key}">${p.options.map((o) => `<option value="${esc(o.value)}"${String(o.value) === String(p.defaultValue || '') ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select></div>`;
     }
     return `<div class="field"><label>${esc(p.label)}${p.required ? ' *' : ''}</label>
-      <input type="${p.type === 'password' ? 'password' : 'text'}" data-ap="${p.key}" placeholder="${esc(p.placeholder || '')}"></div>`;
+      <input type="${p.type === 'password' ? 'password' : 'text'}" data-ap="${p.key}" placeholder="${esc(p.placeholder || '')}" value="${esc(p.defaultValue || '')}"></div>`;
   }).join('');
   const warn = app.danger
     ? `<div class="confirm-danger">⚠ <b>${esc(app.name)}</b> 会${app.id === 'dd-reinstall' ? '<b>清空磁盘上的全部数据并重装操作系统</b>，此操作不可逆！请务必提前备份重要数据。重装过程中主机会重启、当前连接会断开，请在重装完成后使用新密码与新 SSH 端口重新连接。' : '执行高危操作。'}</div>`
